@@ -159,11 +159,12 @@ const followUser = async (req, res) => {
     });
     
     const Notification = require("../models/Notification");
-    await Notification.create({
+    const notification = await Notification.create({
       userId: followingId,
       type: "follow",
       title: "New Follow Request",
       message: `${req.user.name} wants to follow you`,
+      data: { connectionId: connection._id, senderId: req.user.id },
       isRead: false
     });
     
