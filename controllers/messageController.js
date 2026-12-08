@@ -63,6 +63,11 @@ const sendMessage = async (req, res) => {
       }
     });
     
+    const io = req.app.get('io');
+    if (io) {
+      io.to(receiverId.toString()).emit('new_message', newMessage);
+    }
+
     res.status(201).json({ 
       success: true, 
       message: newMessage, 

@@ -249,7 +249,7 @@ const updateOnlineStatus = async (req, res) => {
 // Get unread notification count
 const getUnreadNotificationCount = async (req, res) => {
   try {
-    const count = await Notification.countDocuments({ user: req.user.id, read: false });
+    const count = await Notification.countDocuments({ userId: req.user.id, isRead: false });
     res.json({ count });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -259,7 +259,7 @@ const getUnreadNotificationCount = async (req, res) => {
 // Get notifications
 const getNotifications = async (req, res) => {
   try {
-    const notifications = await Notification.find({ user: req.user.id })
+    const notifications = await Notification.find({ userId: req.user.id })
       .populate('from', 'name profilePicture')
       .populate('postId', 'content')
       .sort({ createdAt: -1 })
@@ -273,7 +273,7 @@ const getNotifications = async (req, res) => {
 // Mark notifications read
 const markNotificationsRead = async (req, res) => {
   try {
-    await Notification.updateMany({ user: req.user.id, read: false }, { read: true });
+    await Notification.updateMany({ userId: req.user.id, isRead: false }, { read: true });
     res.json({ message: 'Notifications marked as read' });
   } catch (err) {
     res.status(500).json({ message: err.message });

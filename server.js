@@ -1,3 +1,9 @@
+// ============================================================
+// DNS FIX — must be first line. Works around Node.js c-ares
+// ECONNREFUSED bug on Windows for MongoDB Atlas SRV lookups.
+// ============================================================
+require('dns').setServers(['1.1.1.1', '8.8.8.8']);
+
 require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
@@ -20,23 +26,25 @@ const profileRoutes = require('./routes/profileRoutes');
 const socialRoutes = require('./routes/socialRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const storyRoutes = require('./routes/storyRoutes');
-const bookmarkRoutes = require("./routes/bookmarkRoutes");
-const ratingRoutes = require("./routes/ratingRoutes");
-const notificationRoutes = require("./routes/notificationRoutes");
+const bookmarkRoutes = require('./routes/bookmarkRoutes');
+const ratingRoutes = require('./routes/ratingRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+
+const { trackOnlineStatus } = require('./middleware/onlineStatus');
 
 const app = express();
 const server = http.createServer(app);
 const io = socketIo(server, {
   cors: {
-    origin: "*",
-    methods: ["GET", "POST"]
+    origin: '*',
+    methods: ['GET', 'POST']
   }
 });
 
 app.set('io', io);
 
-// ========== CORS - Allow all origins ==========
+// ========== CORS — Allow all origins ==========
 app.use(cors({
   origin: '*',
   credentials: true,
@@ -44,13 +52,14 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept']
 }));
 
+// ========== Security Headers ==========
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       scriptSrc: ["'self'"],
-      imgSrc: ["'self'", "data:", "https://res.cloudinary.com"],
+      imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com'],
     },
   },
   hsts: {
@@ -60,17 +69,19 @@ app.use(helmet({
   }
 }));
 
-// Rate Limiting - ONLY for login and register
+// ========== Rate Limiting — only for login/register ==========
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
   message: { message: 'Too many login/register attempts. Try again in 15 minutes.' },
   skipSuccessfulRequests: true,
+  
 });
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 
+// ========== Input Sanitization ==========
 app.use(mongoSanitize());
 app.use(xss());
 app.use(compression());
@@ -82,6 +93,10 @@ if (process.env.NODE_ENV === 'development') {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// ========== Online status tracking (moved UP so it runs on all routes) ==========
+app.use(trackOnlineStatus);
+
+// ========== Query param guard ==========
 app.use((req, res, next) => {
   if (req.query && Object.keys(req.query).length > 20) {
     return res.status(400).json({ message: 'Too many query parameters' });
@@ -89,25 +104,30 @@ app.use((req, res, next) => {
   next();
 });
 
+// ========== MongoDB Connection — fails loudly ==========
 mongoose.connect(process.env.MONGO_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-  serverSelectionTimeoutMS: 5000,
+  serverSelectionTimeoutMS: 10000,
 })
-  .then(() => console.log('MongoDB connected'))
-  .catch(err => console.error('MongoDB error:', err));
+  .then(() => console.log('✅ MongoDB connected'))
+  .catch((err) => {
+    console.error('❌ MongoDB connection failed:', err.message);
+    process.exit(1);
+  });
 
+// ========== Socket.IO ==========
 io.on('connection', (socket) => {
   console.log('New client connected:', socket.id);
+
   socket.on('emergency', (data) => {
     io.emit('emergency_alert', data);
   });
+
   socket.on('disconnect', () => {
     console.log('Client disconnected:', socket.id);
   });
 });
 
-// Routes
+// ========== Routes ==========
 app.use('/api/auth', authRoutes);
 app.use('/api/jobs', jobRoutes);
 app.use('/api/employers', employerRoutes);
@@ -117,25 +137,31 @@ app.use('/api/profile', profileRoutes);
 app.use('/api/social', socialRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/stories', storyRoutes);
-app.use("/api/bookmarks", bookmarkRoutes);
-app.use("/api/ratings", ratingRoutes);
-app.use("/api/notifications", notificationRoutes);
+app.use('/api/bookmarks', bookmarkRoutes);
+app.use('/api/ratings', ratingRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 
+// ========== Health / root ==========
 app.get('/', (req, res) => res.send('KAZI LINDA API is running'));
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'OK', timestamp: new Date(), uptime: process.uptime() });
+  res.status(200).json({
+    status: 'OK',
+    timestamp: new Date(),
+    uptime: process.uptime(),
+    mongo: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
+  });
 });
 
-const { trackOnlineStatus } = require('./middleware/onlineStatus');
-app.use(trackOnlineStatus);
-
+// ========== 404 ==========
 app.use('*', (req, res) => {
   res.status(404).json({ message: `Cannot ${req.method} ${req.originalUrl}` });
 });
 
+// ========== Global Error Handler ==========
 app.use((err, req, res, next) => {
   console.error('Error:', err.stack);
+
   if (err.name === 'ValidationError') {
     return res.status(400).json({ message: err.message });
   }
@@ -145,10 +171,14 @@ app.use((err, req, res, next) => {
   if (err.statusCode === 429) {
     return res.status(429).json({ message: 'Too many requests' });
   }
-  res.status(err.statusCode || 500).json({ 
-    message: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message 
+
+  res.status(err.statusCode || 500).json({
+    message: process.env.NODE_ENV === 'production'
+      ? 'Internal server error'
+      : err.message
   });
 });
 
+// ========== Start ==========
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
