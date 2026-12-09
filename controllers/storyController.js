@@ -28,13 +28,12 @@ const getStories = async (req, res) => {
         { user: { $in: req.user.following } },
         { user: req.user.id }
       ],
-      createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } // Last 24 hours
+      createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
     })
     .populate('user', 'name profilePicture role')
     .populate('views', 'name profilePicture')
     .sort({ createdAt: -1 });
     
-    // Group stories by user
     const groupedStories = {};
     stories.forEach(story => {
       const userId = story.user._id.toString();
@@ -67,6 +66,22 @@ const viewStory = async (req, res) => {
     }
     
     res.json(story);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+// Get Story Viewers (For Owner Only)
+const getStoryViewers = async (req, res) => {
+  try {
+    const story = await Story.findById(req.params.storyId).populate('views', 'name profilePicture');
+    if (!story) return res.status(404).json({ message: 'Story not found' });
+    
+    if (story.user.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Unauthorized - Only owner can view' });
+    }
+    
+    res.json(story.views || []);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -113,28 +128,11 @@ const deleteStory = async (req, res) => {
   }
 };
 
-
-// Get story viewers
-const getStoryViewers = async (req, res) => {
-  try {
-    const story = await Story.findById(req.params.storyId).populate('views', 'name profilePicture');
-    if (!story) return res.status(404).json({ message: 'Story not found' });
-    
-    // Only the owner can see the viewers
-    if (story.user.toString() !== req.user.id) {
-      return res.status(403).json({ message: 'Unauthorized' });
-    }
-    
-    res.json(story.views || []);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-};
-
 module.exports = {
   createStory,
   getStories,
   viewStory,
   reactToStory,
-  deleteStory
+  deleteStory,
+  getStoryViewers
 };

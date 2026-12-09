@@ -6,13 +6,14 @@ const {
   getStories,
   viewStory,
   reactToStory,
-  deleteStory
+  deleteStory,
+  getStoryViewers
 } = require('../controllers/storyController');
 
 router.post('/', protect, createStory);
 router.get('/', protect, getStories);
 router.post('/:storyId/view', protect, viewStory);
-router.get('/:storyId/viewers', protect, getStoryViewers);
+router.get('/:storyId/viewers', protect, getStoryViewers); // Fixed route
 router.post('/:storyId/react', protect, reactToStory);
 router.delete('/:storyId', protect, deleteStory);
 
