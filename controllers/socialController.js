@@ -162,8 +162,8 @@ const followUser = async (req, res) => {
     const notification = await Notification.create({
       userId: followingId,
       type: "follow",
-      title: "New Follow Request",
-      message: `${req.user.name} wants to follow you`,
+      title: "New Follower",
+      message: `${req.user.name} started following you`,
       data: { connectionId: connection._id, senderId: req.user.id },
       isRead: false
     });
