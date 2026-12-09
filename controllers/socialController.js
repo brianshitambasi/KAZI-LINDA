@@ -143,23 +143,39 @@ const followUser = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
     
-    const existing = await Connection.findOne({
+    let connection = await Connection.findOne({
       follower: req.user.id,
       following: followingId
     });
     
-    if (existing) {
+    if (connection && connection.status === 'accepted') {
       return res.status(400).json({ message: 'Already following' });
     }
-    
-    const connection = await Connection.create({
-      follower: req.user.id,
-      following: followingId,
-      status: 'pending'
+
+    // If connection exists but is pending, accept it. Otherwise, create a new one.
+    if (connection) {
+      connection.status = 'accepted';
+      await connection.save();
+    } else {
+      connection = await Connection.create({
+        follower: req.user.id,
+        following: followingId,
+        status: 'accepted'
+      });
+    }
+
+    // Instantly update BOTH users' arrays to fix the 0 counts
+    await User.findByIdAndUpdate(req.user.id, {
+      $addToSet: { following: followingId }
     });
     
+    await User.findByIdAndUpdate(followingId, {
+      $addToSet: { followers: req.user.id }
+    });
+    
+    // Create notification for the followed user
     const Notification = require("../models/Notification");
-    const notification = await Notification.create({
+    await Notification.create({
       userId: followingId,
       type: "follow",
       title: "New Follower",
@@ -168,7 +184,7 @@ const followUser = async (req, res) => {
       isRead: false
     });
     
-    res.status(201).json({ message: 'Follow request sent', success: true, connection });
+    res.status(201).json({ message: 'Followed successfully', success: true, connection });
   } catch (err) {
     console.error('Follow error:', err);
     res.status(500).json({ message: err.message });
