@@ -12,6 +12,7 @@ const {
 router.post('/', protect, createStory);
 router.get('/', protect, getStories);
 router.post('/:storyId/view', protect, viewStory);
+router.get('/:storyId/viewers', protect, getStoryViewers);
 router.post('/:storyId/react', protect, reactToStory);
 router.delete('/:storyId', protect, deleteStory);
 

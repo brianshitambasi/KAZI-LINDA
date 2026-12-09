@@ -31,6 +31,7 @@ const getStories = async (req, res) => {
       createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } // Last 24 hours
     })
     .populate('user', 'name profilePicture role')
+    .populate('views', 'name profilePicture')
     .sort({ createdAt: -1 });
     
     // Group stories by user
@@ -107,6 +108,24 @@ const deleteStory = async (req, res) => {
     
     await story.deleteOne();
     res.json({ message: 'Story deleted' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+// Get story viewers
+const getStoryViewers = async (req, res) => {
+  try {
+    const story = await Story.findById(req.params.storyId).populate('views', 'name profilePicture');
+    if (!story) return res.status(404).json({ message: 'Story not found' });
+    
+    // Only the owner can see the viewers
+    if (story.user.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Unauthorized' });
+    }
+    
+    res.json(story.views || []);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
