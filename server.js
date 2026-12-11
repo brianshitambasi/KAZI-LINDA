@@ -118,9 +118,29 @@ mongoose.connect(process.env.MONGO_URI, {
 io.on('connection', (socket) => {
   console.log('New client connected:', socket.id);
 
+  // 🔥 Join a private room based on the User ID
+  socket.on('join', (userId) => {
+    socket.join(userId);
+    console.log(`User ${userId} joined their room`);
+  });
+
+  // 🔥 Typing Indicators
+  socket.on('typing', ({ senderId, receiverId }) => {
+    io.to(receiverId).emit('user_typing', senderId);
+  });
+
+  socket.on('stop_typing', ({ senderId, receiverId }) => {
+    io.to(receiverId).emit('user_stop_typing', senderId);
+  });
+
   socket.on('emergency', (data) => {
     io.emit('emergency_alert', data);
   });
+
+  socket.on('disconnect', () => {
+    console.log('Client disconnected:', socket.id);
+  });
+});
 
   socket.on('disconnect', () => {
     console.log('Client disconnected:', socket.id);

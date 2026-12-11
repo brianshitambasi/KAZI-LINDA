@@ -3,7 +3,7 @@ const Conversation = require('../models/Conversation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 
-// Send a message with notification
+// Send a message with notification and REAL-TIME socket emit
 const sendMessage = async (req, res) => {
   try {
     const { receiverId, jobId, subject, message, attachments } = req.body;
@@ -48,6 +48,13 @@ const sendMessage = async (req, res) => {
       });
       await conversation.populate('participants', 'name email profilePicture role currentStatus');
     }
+
+    // 🔥 REAL-TIME SOCKET EMIT — Pushes message to receiver instantly
+    const io = req.app.get('io');
+    if (io) {
+      io.to(receiverId.toString()).emit('new_message', newMessage);
+      console.log(`📨 Emitted new_message to room ${receiverId}`);
+    }
     
     // Create notification for receiver
     await Notification.create({
@@ -63,11 +70,6 @@ const sendMessage = async (req, res) => {
       }
     });
     
-    const io = req.app.get('io');
-    if (io) {
-      io.to(receiverId.toString()).emit('new_message', newMessage);
-    }
-
     res.status(201).json({ 
       success: true, 
       message: newMessage, 
@@ -82,8 +84,6 @@ const sendMessage = async (req, res) => {
 // Get conversations for a user
 const getConversations = async (req, res) => {
   try {
-    console.log('Fetching conversations for user:', req.user.id);
-    
     const conversations = await Conversation.find({
       participants: req.user.id
     })
@@ -91,15 +91,10 @@ const getConversations = async (req, res) => {
     .populate('jobId', 'title')
     .sort({ updatedAt: -1 });
     
-    console.log('Found conversations:', conversations.length);
-    
     const formattedConversations = conversations.map(conv => {
       const otherParticipant = conv.participants ? conv.participants.find(p => p && p._id && p._id.toString() !== req.user.id) : null;
       
-      if (!otherParticipant) {
-        console.log('No other participant found for conversation:', conv._id);
-        return null;
-      }
+      if (!otherParticipant) return null;
       
       return {
         _id: conv._id,
@@ -131,7 +126,6 @@ const getMessages = async (req, res) => {
   try {
     const { userId } = req.params;
     const { page = 1, limit = 50 } = req.query;
-    
     const skip = (page - 1) * limit;
     
     const messages = await Message.find({
@@ -146,13 +140,11 @@ const getMessages = async (req, res) => {
     .populate('senderId', 'name email profilePicture role')
     .populate('receiverId', 'name email profilePicture role');
     
-    // Mark messages as read
     await Message.updateMany(
       { senderId: userId, receiverId: req.user.id, isRead: false },
       { isRead: true, readAt: new Date() }
     );
     
-    // Update conversation unread count
     const conversation = await Conversation.findOne({
       participants: { $all: [req.user.id, userId] }
     });
