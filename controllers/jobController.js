@@ -1,11 +1,12 @@
 const Job = require('../models/Job');
 const Application = require('../models/Application');
 
-// Get all jobs (public - anyone can view)
+// Get all jobs (public) - ONLY VERIFIED JOBS
 const getAllJobs = async (req, res) => {
   try {
     const { page = 1, limit = 20, search, country, category } = req.query;
-    const query = { isActive: true };
+    // ðŸ”¥ CRITICAL FIX: Only return active AND verified jobs
+    const query = { isActive: true, isVerified: true };
     
     if (search) {
       query.$or = [
@@ -14,7 +15,7 @@ const getAllJobs = async (req, res) => {
       ];
     }
     if (country) query.country = country;
-    if (category) query.category = category;
+    if (category) query.category = { $regex: category, $options: 'i' }; // Case-insensitive search
     
     const jobs = await Job.find(query)
       .populate('employerId', 'name email companyName')
@@ -52,29 +53,24 @@ const getJobById = async (req, res) => {
 // Create job (employers and admin only)
 const createJob = async (req, res) => {
   try {
-    console.log("í³ Create job request received");
-    console.log("User:", req.user?.id, "Role:", req.user?.role);
-    console.log("Job data:", req.body);
-    
     if (req.user.role !== "employer" && req.user.role !== "admin") {
-      console.log("âŒ Access denied - not employer");
       return res.status(403).json({ message: "Only employers can post jobs" });
     }
 
     const jobData = {
       ...req.body,
+      country: 'Kenya', // Force Kenya
       employerId: req.user.id,
-      isVerified: req.user.role === "admin"
+      // Admin jobs are auto-verified, Employer jobs need review
+      isVerified: req.user.role === "admin" 
     };
 
     const job = await Job.create(jobData);
     await job.populate("employerId", "name email");
     
-    console.log("âœ… Job created:", job._id);
     res.status(201).json(job);
   } catch (err) {
     console.error("âŒ Create job error:", err.message);
-    console.error("Stack:", err.stack);
     res.status(500).json({ message: err.message });
   }
 };
@@ -118,9 +114,6 @@ const deleteJob = async (req, res) => {
 // Get jobs posted by me (employer only)
 const getMyJobs = async (req, res) => {
   try {
-    console.log('[getMyJobs] User ID:', req.user.id);
-    console.log('[getMyJobs] User Role:', req.user.role);
-    
     if (req.user.role !== 'employer' && req.user.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied' });
     }
@@ -129,7 +122,6 @@ const getMyJobs = async (req, res) => {
       .populate('employerId', 'name email')
       .sort({ createdAt: -1 });
     
-    console.log('[getMyJobs] Found jobs:', jobs.length);
     res.json(jobs || []);
   } catch (err) {
     console.error('[getMyJobs] Error:', err);
@@ -184,7 +176,6 @@ const updateApplicationStatus = async (req, res) => {
   }
 };
 
-// Export all functions
 module.exports = {
   getAllJobs,
   getJobById,
