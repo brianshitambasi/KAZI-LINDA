@@ -425,6 +425,23 @@ const rejectFollow = async (req, res) => {
   }
 };
 
+
+// Get all people for the Discover page
+const getAllPeople = async (req, res) => {
+  try {
+    // Find all users EXCEPT the current user and admins
+    const people = await User.find({ 
+      _id: { $ne: req.user.id },
+      role: { $ne: 'admin' }
+    }).select('name profilePicture role currentCountry isOnline lastSeen');
+    
+    res.json(people);
+  } catch (err) {
+    console.error('Get all people error:', err);
+    res.status(500).json({ message: err.message });
+  }
+};
+
 module.exports = {
   getFeed,
   createPost,
@@ -447,6 +464,7 @@ module.exports = {
   getUserPosts,
   getPendingFollowRequests,
   acceptFollow,
+  getAllPeople,
   rejectFollow
 };
 

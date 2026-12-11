@@ -23,6 +23,7 @@ const {
   getUserPosts,
   getPendingFollowRequests,
   acceptFollow,
+  getAllPeople,
   rejectFollow
 } = require('../controllers/socialController');
 
@@ -48,6 +49,7 @@ router.post('/follow/:connectionId/reject', protect, rejectFollow);
 router.get('/friends', protect, getFriends);
 router.get('/online-friends', protect, getOnlineFriends);
 router.get('/suggestions', protect, getSuggestions);
+router.get('/people', protect, getAllPeople);
 
 // User posts
 router.get('/user-posts/:userId', protect, getUserPosts);
