@@ -2,11 +2,11 @@ const mongoose = require('mongoose');
 
 const jobSchema = new mongoose.Schema({
   title: { type: String, required: true },
-  description: { type: String, required: true },
+  description: { type: String, required: true, minlength: 20 },
   employerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   country: { type: String, required: true },
   city: { type: String },
-  salary: { type: Number, required: true },
+  salary: { type: Number, required: true, min: 1 },
   salaryCurrency: { type: String, default: 'SAR' },
   salaryPeriod: { type: String, enum: ['monthly', 'weekly', 'hourly'], default: 'monthly' },
   accommodation: { type: String, enum: ['provided', 'allowance', 'none'], default: 'provided' },
