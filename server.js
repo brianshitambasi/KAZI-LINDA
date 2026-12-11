@@ -31,8 +31,6 @@ const ratingRoutes = require('./routes/ratingRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 
-const { trackOnlineStatus } = require('./middleware/onlineStatus');
-
 const app = express();
 const server = http.createServer(app);
 const io = socketIo(server, {
@@ -44,7 +42,7 @@ const io = socketIo(server, {
 
 app.set('io', io);
 
-// ========== CORS — Allow all origins ==========
+// ========== CORS ==========
 app.use(cors({
   origin: '*',
   credentials: true,
@@ -69,13 +67,12 @@ app.use(helmet({
   }
 }));
 
-// ========== Rate Limiting — only for login/register ==========
+// ========== Rate Limiting ==========
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
   message: { message: 'Too many login/register attempts. Try again in 15 minutes.' },
   skipSuccessfulRequests: true,
-  
 });
 
 app.use('/api/auth/login', authLimiter);
@@ -93,38 +90,30 @@ if (process.env.NODE_ENV === 'development') {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// ========== Online status tracking (moved UP so it runs on all routes) ==========
-app.use(trackOnlineStatus);
-
-// ========== Query param guard ==========
-app.use((req, res, next) => {
-  if (req.query && Object.keys(req.query).length > 20) {
-    return res.status(400).json({ message: 'Too many query parameters' });
-  }
-  next();
-});
-
-// ========== MongoDB Connection — fails loudly ==========
+// ========== MongoDB Connection ==========
 mongoose.connect(process.env.MONGO_URI, {
   serverSelectionTimeoutMS: 10000,
 })
   .then(() => console.log('✅ MongoDB connected'))
   .catch((err) => {
     console.error('❌ MongoDB connection failed:', err.message);
+    if (err.message.includes("IP that isn't whitelisted")) {
+      console.error("👉 FIX: Go to MongoDB Atlas -> Network Access -> Add IP Address -> 0.0.0.0/0");
+    }
     process.exit(1);
   });
 
-// ========== Socket.IO ==========
+// ========== 🔥 Socket.IO ==========
 io.on('connection', (socket) => {
   console.log('New client connected:', socket.id);
 
-  // 🔥 Join a private room based on the User ID
+  // Join a private room based on the User ID
   socket.on('join', (userId) => {
     socket.join(userId);
     console.log(`User ${userId} joined their room`);
   });
 
-  // 🔥 Typing Indicators
+  // Typing Indicators
   socket.on('typing', ({ senderId, receiverId }) => {
     io.to(receiverId).emit('user_typing', senderId);
   });
@@ -136,11 +125,6 @@ io.on('connection', (socket) => {
   socket.on('emergency', (data) => {
     io.emit('emergency_alert', data);
   });
-
-  socket.on('disconnect', () => {
-    console.log('Client disconnected:', socket.id);
-  });
-});
 
   socket.on('disconnect', () => {
     console.log('Client disconnected:', socket.id);
