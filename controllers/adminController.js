@@ -361,6 +361,33 @@ const getActivityLog = async (req, res) => {
   }
 };
 
+
+// ============= EMPLOYER VERIFICATION =============
+const getAllEmployers = async (req, res) => {
+  try {
+    const Employer = require('../models/Employer');
+    const employers = await Employer.find({}).sort({ createdAt: -1 });
+    res.json(employers);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+const verifyEmployerAccount = async (req, res) => {
+  try {
+    const Employer = require('../models/Employer');
+    const employer = await Employer.findByIdAndUpdate(
+      req.params.id,
+      { verified: true, verificationDate: new Date() },
+      { new: true }
+    );
+    if (!employer) return res.status(404).json({ message: 'Employer not found' });
+    res.json({ message: 'Employer verified successfully', employer });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 // ============= EXPORT ALL FUNCTIONS =============
 
 module.exports = {

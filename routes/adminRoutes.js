@@ -40,6 +40,10 @@ router.get('/jobs/:id', getJobById);
 router.delete('/jobs/:id', deleteJob);
 router.put('/jobs/:id/verify', verifyJob);
 
+// Employer Verification
+router.get('/employers', getAllEmployers);
+router.put('/employers/:id/verify', verifyEmployerAccount);
+
 // Blacklist management
 router.get('/blacklist', getBlacklist);
 router.post('/blacklist', addToBlacklist);
